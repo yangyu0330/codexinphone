@@ -9,7 +9,7 @@ export type AuthenticatedRequest = Request & {
 
 const devUser: UserInfo = {
   id: "dev:local",
-  displayName: "Local Dev",
+  displayName: "로컬 개발",
   email: "local@codexinphone.dev",
   login: "local",
   authMode: "dev"
@@ -29,7 +29,7 @@ export function currentUser(req: Request): UserInfo | undefined {
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   const user = currentUser(req);
   if (!user) {
-    res.status(401).json({ error: "Authentication required." });
+    res.status(401).json({ error: "로그인이 필요합니다." });
     return;
   }
 
@@ -39,19 +39,19 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
 
 export function loginWithPairingToken(req: Request, res: Response): void {
   if (config.authMode !== "token") {
-    res.status(404).json({ error: "Token login is disabled." });
+    res.status(404).json({ error: "토큰 로그인이 꺼져 있습니다." });
     return;
   }
 
   const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
   if (!config.pairingToken || token !== config.pairingToken) {
-    res.status(401).json({ error: "Invalid pairing token." });
+    res.status(401).json({ error: "연결 토큰이 올바르지 않습니다." });
     return;
   }
 
   const user: UserInfo = {
     id: "token:phone",
-    displayName: "Paired Phone",
+    displayName: "연결된 휴대폰",
     authMode: "token"
   };
   const sessionId = sessionStore.create(user);

@@ -158,7 +158,7 @@ export function sameOriginOnly(req: Request, res: Response, next: NextFunction):
   }
 
   if (!isAllowedOrigin(origin)) {
-    res.status(403).json({ error: "Cross-origin state-changing request rejected." });
+    res.status(403).json({ error: "허용되지 않은 출처의 변경 요청을 거부했습니다." });
     return;
   }
 

@@ -1,7 +1,7 @@
 {
-  "name": "Codex in Phone Launcher",
+  "name": "Codex in Phone 실행 도우미",
   "short_name": "CodexPhone",
-  "description": "Open the current Codex in Phone tunnel.",
+  "description": "현재 Codex in Phone 터널 주소를 엽니다.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

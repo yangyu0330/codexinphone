@@ -18,7 +18,7 @@ function readUserFromUpgrade(req: IncomingMessage): UserInfo | undefined {
   if (config.authMode === "dev") {
     return {
       id: "dev:local",
-      displayName: "Local Dev",
+      displayName: "로컬 개발",
       email: "local@codexinphone.dev",
       login: "local",
       authMode: "dev"
@@ -106,7 +106,7 @@ export function createWebSocketServer(): WebSocketServer {
   wss.on("connection", (socket, req) => {
     const user = readUserFromUpgrade(req);
     if (!user) {
-      socket.close(1008, "Authentication required");
+      socket.close(1008, "로그인이 필요합니다");
       return;
     }
 

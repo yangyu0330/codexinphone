@@ -9,7 +9,7 @@ export async function stopCurrentCodespace(): Promise<void> {
   const { name, controlToken } = config.codespace;
   if (!name || !controlToken) {
     throw new Error(
-      "Codespace stop is not configured. Set CODESPACE_NAME and CODESPACES_CONTROL_TOKEN."
+      "Codespace 중지가 설정되지 않았습니다. CODESPACE_NAME과 CODESPACES_CONTROL_TOKEN을 설정해주세요."
     );
   }
 
@@ -28,7 +28,7 @@ export async function stopCurrentCodespace(): Promise<void> {
 
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as GitHubErrorPayload;
-    throw new Error(payload.message || `GitHub Codespaces stop failed: ${response.status}`);
+    throw new Error(payload.message || `GitHub Codespaces 중지에 실패했습니다: ${response.status}`);
   }
 
   logger.info({ codespace: name }, "Codespace stop requested");

@@ -32,24 +32,34 @@ try {
     throw new Error("Page body is unexpectedly empty.");
   }
 
-  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("button", { name: "시작" }).click();
   await page.waitForFunction(
-    () => document.querySelector(".xterm-screen")?.textContent?.includes("Mock Codex CLI ready"),
+    () =>
+      document
+        .querySelector('[data-testid="terminal-transcript"]')
+        ?.textContent?.includes("Mock Codex CLI ready"),
     undefined,
     { timeout: 10_000 }
   );
 
+  await page.getByRole("button", { name: "/plan" }).waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("button", { name: "/phase" }).waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("button", { name: "깃 상태" }).waitFor({ state: "visible", timeout: 5_000 });
+
   await page.getByPlaceholder("휴대폰 키보드 입력").fill("hello from browser verify");
-  await page.getByRole("button", { name: "Send input" }).click();
+  await page.getByRole("button", { name: "입력 보내기" }).click();
   await page.waitForFunction(
-    () => document.querySelector(".xterm-screen")?.textContent?.includes("hello from browser verify"),
+    () =>
+      document
+        .querySelector('[data-testid="terminal-transcript"]')
+        ?.textContent?.includes("hello from browser verify"),
     undefined,
     { timeout: 10_000 }
   );
 
   await page.getByPlaceholder("휴대폰 키보드 입력").fill("rm -rf /tmp/example");
-  await page.getByRole("button", { name: "Send input" }).click();
-  await page.getByText("Recursive deletion requires explicit phone approval.").waitFor({
+  await page.getByRole("button", { name: "입력 보내기" }).click();
+  await page.getByText("재귀 삭제 명령은 휴대폰에서 명시적으로 승인해야 합니다.").waitFor({
     state: "visible",
     timeout: 10_000
   });

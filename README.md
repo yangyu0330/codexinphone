@@ -12,6 +12,11 @@ Windows 노트북에서 Codex CLI를 실행하고, 휴대폰 브라우저/PWA로
 - `node-pty` 사용 가능 시 PTY 실행, 실패 시 pipe fallback
 - Codex CLI 실행 명령/인자/작업 디렉터리 설정
 - `OPENAI_API_KEY` 등 AI API 키를 노트북 로컬 환경 변수로 주입
+- env profile 선택으로 프로젝트별 AI 키/모델 전환
+- 작업 디렉터리, 인자, env profile을 저장하는 시작 프리셋
+- `/plan`, `/phase`, git 상태 확인, diff 리뷰, 검증 실행용 빠른 프롬프트
+- 멀티라인 모바일 입력, 최근 입력 재사용, 터미널 접근성 transcript
+- 승인 요청과 세션 종료 상태를 알려주는 브라우저/PWA 알림
 - 세션 재접속 시 이전 터미널 로그 다시 표시
 - 위험 명령 입력 감지 후 승인 요구
 - 터미널 출력과 감사 로그의 토큰/키 마스킹

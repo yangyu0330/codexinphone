@@ -21,7 +21,7 @@ const pendingStates = new Map<string, { createdAt: number; redirectTo: string }>
 
 function assertGithubConfigured(): void {
   if (!config.github.clientId || !config.github.clientSecret) {
-    throw new Error("GitHub OAuth is not configured. Fill GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET.");
+    throw new Error("GitHub 로그인이 설정되지 않았습니다. GITHUB_CLIENT_ID와 GITHUB_CLIENT_SECRET을 채워주세요.");
   }
 }
 
@@ -69,12 +69,12 @@ async function exchangeCode(code: string): Promise<string> {
   });
 
   if (!response.ok) {
-    throw new Error(`GitHub token exchange failed: ${response.status}`);
+    throw new Error(`GitHub 토큰 교환에 실패했습니다: ${response.status}`);
   }
 
   const payload = (await response.json()) as { access_token?: string; error_description?: string };
   if (!payload.access_token) {
-    throw new Error(payload.error_description || "GitHub did not return an access token.");
+    throw new Error(payload.error_description || "GitHub에서 access token을 받지 못했습니다.");
   }
   return payload.access_token;
 }
@@ -89,7 +89,7 @@ async function fetchGithubJson<T>(url: string, token: string): Promise<T> {
   });
 
   if (!response.ok) {
-    throw new Error(`GitHub API request failed: ${response.status}`);
+    throw new Error(`GitHub API 요청에 실패했습니다: ${response.status}`);
   }
 
   return (await response.json()) as T;
@@ -128,7 +128,7 @@ export function registerGithubAuth(app: Express): void {
       pendingStates.delete(state);
 
       if (!code || !pending || Date.now() - pending.createdAt > 10 * 60 * 1000) {
-        res.status(400).send("Invalid or expired GitHub OAuth state.");
+        res.status(400).send("GitHub 로그인 상태값이 올바르지 않거나 만료되었습니다.");
         return;
       }
 
@@ -139,7 +139,7 @@ export function registerGithubAuth(app: Express): void {
       ]);
 
       if (!allowed(githubUser, emails)) {
-        res.status(403).send("This GitHub account is not allowed for Codex in Phone.");
+        res.status(403).send("이 GitHub 계정은 Codex in Phone 사용 권한이 없습니다.");
         return;
       }
 

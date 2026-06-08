@@ -1,7 +1,7 @@
 {
   "name": "Codex in Phone",
   "short_name": "CodexPhone",
-  "description": "Control your laptop Codex CLI from your phone.",
+  "description": "휴대폰에서 노트북의 Codex CLI를 제어합니다.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

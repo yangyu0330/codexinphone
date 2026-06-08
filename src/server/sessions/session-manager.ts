@@ -90,7 +90,7 @@ export class SessionManager {
   async create(options: CreateSessionOptions): Promise<SessionSummary> {
     const cwd = path.resolve(options.cwd || config.codex.defaultCwd);
     if (!isPathInsideRoots(cwd, config.codex.workspaceRoots)) {
-      throw new Error(`Working directory is outside WORKSPACE_ROOTS: ${cwd}`);
+      throw new Error(`작업 폴더가 허용된 WORKSPACE_ROOTS 밖에 있습니다: ${cwd}`);
     }
 
     const envProfile = await loadEnvProfile(options.envProfile);
@@ -173,7 +173,7 @@ export class SessionManager {
       const message = error instanceof Error ? error.message : String(error);
       const chunk: TerminalChunk = {
         stream: "system",
-        data: `Failed to start ${config.codex.command}: ${message}\r\n`,
+        data: `${config.codex.command} 시작에 실패했습니다: ${message}\r\n`,
         at: session.updatedAt
       };
       session.history.push(chunk);
@@ -188,7 +188,7 @@ export class SessionManager {
   appendInput(sessionId: string, data: string, ownerUserId: string): void {
     const session = this.requireSession(sessionId, ownerUserId);
     if (session.status !== "running" || !session.terminal) {
-      throw new Error("Session is not running.");
+      throw new Error("세션이 실행 중이 아닙니다.");
     }
 
     const decision = inspectTerminalInput(data);
@@ -236,7 +236,7 @@ export class SessionManager {
       return;
     }
 
-    throw new Error("Approval request not found.");
+    throw new Error("승인 요청을 찾을 수 없습니다.");
   }
 
   resize(sessionId: string, cols: number, rows: number, ownerUserId: string): void {
@@ -259,10 +259,10 @@ export class SessionManager {
   private requireSession(sessionId: string, ownerUserId?: string): ManagedSession {
     const session = this.sessions.get(sessionId);
     if (!session) {
-      throw new Error("Session not found.");
+      throw new Error("세션을 찾을 수 없습니다.");
     }
     if (ownerUserId && session.ownerUserId !== ownerUserId) {
-      throw new Error("Session not found.");
+      throw new Error("세션을 찾을 수 없습니다.");
     }
     return session;
   }

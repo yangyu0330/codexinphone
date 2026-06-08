@@ -21,7 +21,9 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 
@@ -30,7 +32,9 @@ button {
 }
 
 button:disabled,
-input:disabled {
+input:disabled,
+select:disabled,
+textarea:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -128,7 +132,9 @@ label {
   text-transform: uppercase;
 }
 
-input {
+input,
+select,
+textarea {
   width: 100%;
   border: 1px solid #30363d;
   color: #f8fafc;
@@ -136,9 +142,17 @@ input {
   border-radius: 6px;
   padding: 10px 11px;
   outline: none;
+  text-transform: none;
 }
 
-input:focus {
+textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
   border-color: #58a6ff;
   box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.14);
 }
@@ -273,7 +287,7 @@ input:focus {
 
 .controlBand {
   display: grid;
-  grid-template-columns: minmax(160px, 1.3fr) minmax(120px, 0.8fr) auto;
+  grid-template-columns: minmax(160px, 1.3fr) minmax(120px, 0.8fr) minmax(120px, 0.45fr) auto;
   gap: 10px;
   padding: 12px 14px;
   border-bottom: 1px solid #30363d;
@@ -320,7 +334,8 @@ input:focus {
 
 .sessionList,
 .keyStatus,
-.codespaceBox {
+.codespaceBox,
+.presetBox {
   display: grid;
   gap: 8px;
 }
@@ -344,6 +359,40 @@ input:focus {
 .sessionItem.active {
   border-color: #58a6ff;
   background: #10243d;
+}
+
+.presetRow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.presetItem {
+  min-width: 0;
+  text-align: left;
+  border: 1px solid #30363d;
+  background: #0d1117;
+  color: #e5e7eb;
+  border-radius: 6px;
+  padding: 9px 10px;
+  display: grid;
+  gap: 3px;
+}
+
+.presetItem span,
+.presetItem small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presetItem small {
+  color: #8b949e;
+}
+
+.compactIcon {
+  width: 32px;
+  min-height: 32px;
 }
 
 .sessionItem small,
@@ -374,7 +423,7 @@ input:focus {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto 1fr auto auto auto;
+  grid-template-rows: auto 1fr auto auto auto auto auto;
   gap: 10px;
   padding: 12px;
 }
@@ -434,16 +483,63 @@ input:focus {
   padding: 8px;
 }
 
+.terminalTranscript {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: pre-wrap;
+  border: 0;
+}
+
 .mobileComposer {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 8px;
+  align-items: stretch;
 }
 
 .terminalKeys {
   display: grid;
   grid-template-columns: repeat(9, minmax(44px, 1fr));
   gap: 6px;
+}
+
+.quickCommands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+}
+
+.quickCommandButton,
+.recentPrompt {
+  min-height: 36px;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  color: #f8fafc;
+  background: #161b22;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.recentPrompts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.recentPrompt {
+  justify-content: flex-start;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .keyButton {

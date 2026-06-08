@@ -181,7 +181,7 @@
       </div>
 
       <section class="status" aria-live="polite">
-        <p class="label" id="state-label">Launcher</p>
+        <p class="label" id="state-label">실행 도우미</p>
         <p class="message" id="message">최신 주소를 확인하는 중</p>
         <div class="url" id="current-url"></div>
         <div class="actions">
@@ -211,7 +211,7 @@
             id="token-input"
             type="password"
             autocomplete="off"
-            placeholder="GitHub token with codespace scope"
+            placeholder="codespace 권한이 있는 GitHub 토큰"
           />
           <a
             class="button"
@@ -307,8 +307,8 @@
         const hasToken = Boolean(getGithubToken());
         tokenToggleButton.textContent = hasToken ? "토큰 변경" : "토큰 설정";
         tokenMeta.textContent = hasToken
-          ? "GitHub token이 이 기기에 저장되어 있습니다"
-          : "처음 한 번 GitHub token을 저장하면 여기서 Codespace를 켤 수 있습니다";
+          ? "GitHub 토큰이 이 기기에 저장되어 있습니다"
+          : "처음 한 번 GitHub 토큰을 저장하면 여기서 Codespace를 켤 수 있습니다";
         startCodespaceButton.disabled = !launcherState?.codespaceName;
         stopCodespaceButton.disabled = !launcherState?.codespaceName || !hasToken;
       }
@@ -368,7 +368,7 @@
 
         const data = await response.json();
         if (!data || !isSafeAppUrl(data.url)) {
-          throw new Error("Invalid launcher URL");
+          throw new Error("실행 주소가 올바르지 않습니다");
         }
         return data;
       }
@@ -408,7 +408,7 @@
       async function githubApi(path, options = {}) {
         const token = getGithubToken();
         if (!token) {
-          throw new Error("GitHub token이 필요합니다");
+          throw new Error("GitHub 토큰이 필요합니다");
         }
 
         const response = await fetch(`https://api.github.com${path}`, {

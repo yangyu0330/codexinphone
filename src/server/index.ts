@@ -5,6 +5,7 @@ import express from "express";
 import { config, publicConfig } from "./config.js";
 import { loginWithPairingToken, logout, requireAuth, currentUser } from "./auth/index.js";
 import { registerGithubAuth } from "./auth/github.js";
+import { listEnvProfileNames } from "./env/profiles.js";
 import { ensureDataDirs } from "./sessions/audit-log.js";
 import { createWebSocketServer, validateWebSocketUpgrade } from "./ws.js";
 import { stopCurrentCodespace } from "./codespace-control.js";
@@ -42,10 +43,18 @@ app.get("/api/config", (_req, res) => {
 app.get("/api/me", (req, res) => {
   const user = currentUser(req);
   if (!user) {
-    res.status(401).json({ error: "Authentication required." });
+    res.status(401).json({ error: "로그인이 필요합니다." });
     return;
   }
   res.json({ user });
+});
+
+app.get("/api/env-profiles", requireAuth, async (_req, res, next) => {
+  try {
+    res.json({ profiles: ["default", ...(await listEnvProfileNames())] });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use("/auth", authRateLimiter);
@@ -76,7 +85,7 @@ if (fs.existsSync(clientDist)) {
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = error instanceof Error ? error.message : String(error);
   logger.error({ error }, "Unhandled request error");
-  res.status(500).json({ error: config.isProduction ? "Internal server error." : message });
+  res.status(500).json({ error: config.isProduction ? "서버 내부 오류가 발생했습니다." : message });
 });
 
 const server = http.createServer(app);

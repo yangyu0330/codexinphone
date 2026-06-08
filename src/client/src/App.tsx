@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bell,
   Check,
   Download,
   ExternalLink,
@@ -19,7 +20,7 @@ import {
   WifiOff,
   X
 } from "lucide-react";
-import { getConfig, getMe, loginWithToken, logout, stopCodespace } from "./api";
+import { getConfig, getEnvProfiles, getMe, loginWithToken, logout, stopCodespace } from "./api";
 import { TerminalPane, type TerminalPaneHandle } from "./components/TerminalPane";
 import type {
   ApprovalRequest,
@@ -49,6 +50,35 @@ const terminalKeys = [
   { label: "→", data: "\x1b[C" }
 ] as const;
 
+const inputHistoryKey = "codexinphone.inputHistory";
+const launchPresetsKey = "codexinphone.launchPresets";
+const maxInputHistory = 12;
+
+type LaunchPreset = {
+  id: string;
+  name: string;
+  cwd: string;
+  args: string;
+  envProfile: string;
+};
+
+const quickPrompts = [
+  { label: "/plan", value: "/plan" },
+  { label: "/phase", value: "/phase" },
+  {
+    label: "깃 상태",
+    value: "현재 git 상태를 확인하고 현재 브랜치, 변경된 파일, 가장 안전한 다음 행동을 요약해줘."
+  },
+  {
+    label: "변경 검토",
+    value: "현재 git diff를 검토해서 버그, 보안 위험, 빠진 테스트를 찾아줘. 실행 가능한 지적사항을 우선순위로 정리해줘."
+  },
+  {
+    label: "검증 실행",
+    value: "이 저장소에 맞는 타입 검사, 테스트, 빌드를 실행해줘. 실패하면 수정하고 통과한 항목을 보고해줘."
+  }
+] as const;
+
 function launcherRedirectUrl(publicOrigin: string): string | undefined {
   try {
     const target = new URL(publicOrigin);
@@ -71,6 +101,7 @@ export function App() {
   const terminalRef = useRef<TerminalPaneHandle | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const activeSessionIdRef = useRef<string | undefined>(undefined);
+  const sessionStatusRef = useRef(new Map<string, SessionSummary["status"]>());
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [user, setUser] = useState<UserInfo | undefined>();
   const [loading, setLoading] = useState(true);
@@ -80,8 +111,12 @@ export function App() {
   const [activeSessionId, setActiveSessionId] = useState<string | undefined>();
   const [cwd, setCwd] = useState("");
   const [args, setArgs] = useState("");
+  const [envProfiles, setEnvProfiles] = useState<string[]>(["default"]);
+  const [selectedEnvProfile, setSelectedEnvProfile] = useState("default");
   const [token, setToken] = useState("");
   const [mobileInput, setMobileInput] = useState("");
+  const [inputHistory, setInputHistory] = useState<string[]>(() => readStringList(inputHistoryKey));
+  const [launchPresets, setLaunchPresets] = useState<LaunchPreset[]>(readLaunchPresets);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [lastError, setLastError] = useState<string | undefined>();
   const [systemMessage, setSystemMessage] = useState<string | undefined>();
@@ -92,10 +127,17 @@ export function App() {
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
   );
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(
+    () => ("Notification" in window ? Notification.permission : "unsupported")
+  );
 
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId),
     [activeSessionId, sessions]
+  );
+  const availableEnvProfiles = useMemo(
+    () => [...new Set(["default", ...envProfiles])],
+    [envProfiles]
   );
 
   const userId = user?.id;
@@ -136,7 +178,7 @@ export function App() {
 
     socket.addEventListener("open", () => setConnection("open"));
     socket.addEventListener("close", () => setConnection("closed"));
-    socket.addEventListener("error", () => setLastError("WebSocket connection failed."));
+    socket.addEventListener("error", () => setLastError("웹소켓 연결에 실패했습니다."));
     socket.addEventListener("message", (event) => {
       const message = JSON.parse(event.data) as ServerMessage;
       switch (message.type) {
@@ -146,6 +188,9 @@ export function App() {
           break;
         case "session:list":
           setSessions(message.sessions);
+          for (const session of message.sessions) {
+            sessionStatusRef.current.set(session.id, session.status);
+          }
           if (!activeSessionIdRef.current && message.sessions.length > 0) {
             const resumable =
               message.sessions.find(
@@ -158,10 +203,12 @@ export function App() {
           break;
         case "session:created":
           setSessions((previous) => upsertSession(previous, message.session));
+          sessionStatusRef.current.set(message.session.id, message.session.status);
           setActiveSessionId(message.session.id);
           break;
         case "session:attached":
           setSessions((previous) => upsertSession(previous, message.session));
+          sessionStatusRef.current.set(message.session.id, message.session.status);
           setActiveSessionId(message.session.id);
           terminalRef.current?.reset();
           for (const chunk of message.history) {
@@ -171,6 +218,7 @@ export function App() {
           break;
         case "session:updated":
           setSessions((previous) => upsertSession(previous, message.session));
+          notifyOnSessionStatusChange(message.session, sessionStatusRef.current);
           break;
         case "terminal:chunk":
           if (message.sessionId === activeSessionIdRef.current || !activeSessionIdRef.current) {
@@ -180,6 +228,7 @@ export function App() {
           break;
         case "approval:required":
           setApprovals((previous) => [...previous, message.request]);
+          showBrowserNotification("Codex 승인 필요", message.request.reason);
           break;
         case "approval:resolved":
           setApprovals((previous) =>
@@ -227,6 +276,38 @@ export function App() {
   }, [connectSocket, redirectUrl, user]);
 
   useEffect(() => {
+    window.localStorage.setItem(inputHistoryKey, JSON.stringify(inputHistory));
+  }, [inputHistory]);
+
+  useEffect(() => {
+    window.localStorage.setItem(launchPresetsKey, JSON.stringify(launchPresets));
+  }, [launchPresets]);
+
+  useEffect(() => {
+    if (!user || redirectUrl) {
+      return;
+    }
+    let cancelled = false;
+    async function loadProfiles() {
+      try {
+        const profiles = await getEnvProfiles();
+        if (!cancelled) {
+          setEnvProfiles(profiles);
+          setSelectedEnvProfile((current) => (profiles.includes(current) ? current : "default"));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLastError(error instanceof Error ? error.message : String(error));
+        }
+      }
+    }
+    void loadProfiles();
+    return () => {
+      cancelled = true;
+    };
+  }, [redirectUrl, user]);
+
+  useEffect(() => {
     if (!redirectUrl) {
       return;
     }
@@ -264,12 +345,22 @@ export function App() {
     setInstallPrompt(null);
   }
 
+  async function requestNotificationPermission() {
+    if (!("Notification" in window)) {
+      setNotificationPermission("unsupported");
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+  }
+
   function startSession() {
     const dimensions = terminalRef.current?.dimensions() ?? { cols: 90, rows: 28 };
     send({
       type: "session:create",
       cwd,
       args: splitArgs(args),
+      envProfile: selectedEnvProfile === "default" ? undefined : selectedEnvProfile,
       cols: dimensions.cols,
       rows: dimensions.rows
     });
@@ -282,12 +373,53 @@ export function App() {
   }
 
   function sendMobileInput() {
-    if (!activeSessionId) {
+    sendTextInput(mobileInput);
+  }
+
+  function sendTextInput(input: string) {
+    const data = input.trimEnd();
+    if (!activeSessionId || !data) {
       return;
     }
-    send({ type: "stdin:append", sessionId: activeSessionId, data: `${mobileInput}\r` });
+    send({ type: "stdin:append", sessionId: activeSessionId, data: `${data}\r` });
+    setInputHistory((previous) => [data, ...previous.filter((item) => item !== data)].slice(0, maxInputHistory));
     setMobileInput("");
     terminalRef.current?.focus();
+  }
+
+  function sendQuickPrompt(value: string) {
+    if (!activeSessionId || !connected) {
+      setMobileInput(value);
+      return;
+    }
+    sendTextInput(value);
+  }
+
+  function saveLaunchPreset() {
+    const name = window.prompt("프리셋 이름", cwd.split(/[\\/]/).filter(Boolean).at(-1) || "Codex");
+    const trimmedName = name?.trim();
+    if (!trimmedName) {
+      return;
+    }
+
+    const preset: LaunchPreset = {
+      id: newPresetId(),
+      name: trimmedName,
+      cwd,
+      args,
+      envProfile: selectedEnvProfile
+    };
+    setLaunchPresets((previous) => [preset, ...previous.filter((item) => item.name !== trimmedName)].slice(0, 8));
+  }
+
+  function applyLaunchPreset(preset: LaunchPreset) {
+    setCwd(preset.cwd);
+    setArgs(preset.args);
+    setSelectedEnvProfile(preset.envProfile);
+  }
+
+  function deleteLaunchPreset(id: string) {
+    setLaunchPresets((previous) => previous.filter((preset) => preset.id !== id));
   }
 
   function sendTerminalKey(data: string) {
@@ -334,7 +466,7 @@ export function App() {
       return;
     }
     const confirmed = window.confirm(
-      "Stop this GitHub Codespace now? The phone app will disconnect. Start it again from GitHub Codespaces when you need it."
+      "지금 GitHub Codespace를 중지할까요? 휴대폰 앱 연결이 끊깁니다. 다시 필요할 때 GitHub Codespaces에서 켜면 됩니다."
     );
     if (!confirmed) {
       return;
@@ -343,7 +475,7 @@ export function App() {
     setLastError(undefined);
     try {
       await stopCodespace();
-      setSystemMessage("Codespace stop requested. Reopen it from GitHub Codespaces when needed.");
+      setSystemMessage("Codespace 중지를 요청했습니다. 필요할 때 GitHub Codespaces에서 다시 열어주세요.");
       window.setTimeout(() => {
         window.location.href = activeConfig.codespace?.manageUrl || "https://github.com/codespaces";
       }, 1500);
@@ -364,25 +496,25 @@ export function App() {
   if (redirectUrl) {
     return (
       <main className="loginShell">
-        <section className="loginPanel" aria-label="Latest address launcher">
+        <section className="loginPanel" aria-label="최신 주소 실행 도우미">
           <div className="brandRow">
             <span className="brandMark">
               <RefreshCw className="spin" size={22} />
             </span>
             <div>
-              <h1>Opening Latest Address</h1>
-              <p>The fixed Codespaces URL is forwarding to the current phone URL.</p>
+              <h1>최신 주소로 여는 중</h1>
+              <p>고정 Codespaces 주소에서 현재 휴대폰 앱 주소로 이동합니다.</p>
             </div>
           </div>
           <div className="authActions">
             <a className="primaryButton" href={redirectUrl}>
               <TerminalIcon size={18} />
-              Open current app
+              현재 앱 열기
             </a>
           </div>
           <dl className="loginFacts">
             <div>
-              <dt>Current</dt>
+              <dt>현재 주소</dt>
               <dd>{config.publicOrigin}</dd>
             </div>
           </dl>
@@ -394,7 +526,7 @@ export function App() {
   if (!user) {
     return (
       <main className="loginShell">
-        <section className="loginPanel" aria-label="Login">
+        <section className="loginPanel" aria-label="로그인">
           <div className="brandRow">
             <span className="brandMark">
               <Smartphone size={22} />
@@ -409,13 +541,13 @@ export function App() {
             {canInstall && (
               <button className="ghostButton" type="button" onClick={() => void installApp()}>
                 <Download size={18} />
-                Install app
+                앱 설치
               </button>
             )}
             {config.authMode === "github" && (
               <a className="primaryButton" href="/auth/github">
                 <KeyRound size={18} />
-                GitHub OAuth
+                GitHub 로그인
               </a>
             )}
             {config.authMode === "token" && (
@@ -427,7 +559,7 @@ export function App() {
                 }}
               >
                 <label>
-                  Pairing token
+                  연결 토큰
                   <input
                     value={token}
                     onChange={(event) => setToken(event.target.value)}
@@ -437,7 +569,7 @@ export function App() {
                 </label>
                 <button className="primaryButton" type="submit">
                   <KeyRound size={18} />
-                  Pair
+                  연결
                 </button>
               </form>
             )}
@@ -445,15 +577,15 @@ export function App() {
 
           <dl className="loginFacts">
             <div>
-              <dt>Bind</dt>
+              <dt>연결 주소</dt>
               <dd>{config.publicOrigin}</dd>
             </div>
             <div>
-              <dt>CLI</dt>
+              <dt>실행 명령</dt>
               <dd>{config.codexCommand}</dd>
             </div>
             <div>
-              <dt>Access</dt>
+              <dt>접속 방식</dt>
               <dd>Tailscale 또는 Cloudflare Tunnel 권장</dd>
             </div>
           </dl>
@@ -474,14 +606,24 @@ export function App() {
         <div className="statusCluster">
           <span className={`pill ${connected ? "ok" : "warn"}`}>
             {connected ? <Wifi size={15} /> : <WifiOff size={15} />}
-            {connection}
+            {displayConnectionState(connection)}
           </span>
-          <button className="iconButton" type="button" onClick={connectSocket} title="Reconnect">
+          <button className="iconButton" type="button" onClick={connectSocket} title="다시 연결">
             <RefreshCw size={18} />
           </button>
           {canInstall && (
-            <button className="iconButton" type="button" onClick={() => void installApp()} title="Install app">
+            <button className="iconButton" type="button" onClick={() => void installApp()} title="앱 설치">
               <Download size={18} />
+            </button>
+          )}
+          {notificationPermission !== "unsupported" && notificationPermission !== "granted" && (
+            <button
+              className="iconButton"
+              type="button"
+              onClick={() => void requestNotificationPermission()}
+              title="알림 켜기"
+            >
+              <Bell size={18} />
             </button>
           )}
           {config.codespace && (
@@ -490,7 +632,7 @@ export function App() {
               href={config.codespace.manageUrl}
               target="_blank"
               rel="noreferrer"
-              title="Manage Codespace"
+              title="Codespace 관리"
             >
               <ExternalLink size={18} />
             </a>
@@ -500,31 +642,44 @@ export function App() {
               className="iconButton dangerIcon"
               type="button"
               onClick={() => void requestCodespaceStop()}
-              title="Stop Codespace"
+              title="Codespace 중지"
               disabled={stoppingCodespace}
             >
               {stoppingCodespace ? <Loader2 className="spin" size={18} /> : <Power size={18} />}
             </button>
           )}
-          <button className="iconButton" type="button" onClick={() => void doLogout()} title="Logout">
+          <button className="iconButton" type="button" onClick={() => void doLogout()} title="로그아웃">
             <LogOut size={18} />
           </button>
         </div>
       </header>
 
-      <section className="controlBand" aria-label="Session controls">
+      <section className="controlBand" aria-label="세션 제어">
         <label>
-          cwd
+          작업 폴더
           <input value={cwd} onChange={(event) => setCwd(event.target.value)} />
         </label>
         <label>
-          args
+          실행 인자
           <input value={args} onChange={(event) => setArgs(event.target.value)} />
+        </label>
+        <label>
+          환경 프로필
+          <select
+            value={selectedEnvProfile}
+            onChange={(event) => setSelectedEnvProfile(event.target.value)}
+          >
+            {availableEnvProfiles.map((profile) => (
+              <option key={profile} value={profile}>
+                {displayEnvProfileName(profile)}
+              </option>
+            ))}
+          </select>
         </label>
         <div className="buttonGroup">
           <button className="primaryButton" type="button" onClick={startSession} disabled={!connected}>
             <Play size={17} />
-            Start
+            시작
           </button>
           <button
             className="dangerButton"
@@ -533,24 +688,24 @@ export function App() {
             disabled={!activeSessionId}
           >
             <Square size={16} />
-            Stop
+            중지
           </button>
         </div>
       </section>
 
       <section className="workspace">
-        <aside className="sidebar" aria-label="Sessions and status">
+        <aside className="sidebar" aria-label="세션과 상태">
           <div className="userBox">
             <ShieldCheck size={18} />
             <div>
               <strong>{user.displayName}</strong>
-              <span>{user.email || user.login || user.authMode}</span>
+              <span>{user.email || user.login || displayAuthMode(user.authMode)}</span>
             </div>
           </div>
 
           <div className="sessionList">
-            <h2>Sessions</h2>
-            {sessions.length === 0 && <p className="muted">No sessions yet.</p>}
+            <h2>세션</h2>
+            {sessions.length === 0 && <p className="muted">아직 세션이 없습니다.</p>}
             {sessions.map((session) => (
               <button
                 key={session.id}
@@ -559,8 +714,33 @@ export function App() {
                 onClick={() => attachSession(session.id)}
               >
                 <span>{session.command}</span>
-                <small>{session.status}</small>
+                <small>{displaySessionStatus(session.status)}</small>
               </button>
+            ))}
+          </div>
+
+          <div className="presetBox">
+            <h2>시작 프리셋</h2>
+            <button className="ghostButton compact" type="button" onClick={saveLaunchPreset}>
+              <Check size={16} />
+              현재 설정 저장
+            </button>
+            {launchPresets.length === 0 && <p className="muted">저장된 프리셋이 없습니다.</p>}
+            {launchPresets.map((preset) => (
+              <div className="presetRow" key={preset.id}>
+                <button className="presetItem" type="button" onClick={() => applyLaunchPreset(preset)}>
+                  <span>{preset.name}</span>
+                  <small>{displayEnvProfileName(preset.envProfile)}</small>
+                </button>
+                <button
+                  className="iconButton compactIcon"
+                  type="button"
+                  onClick={() => deleteLaunchPreset(preset.id)}
+                  title={`${preset.name} 삭제`}
+                >
+                  <X size={15} />
+                </button>
+              </div>
             ))}
           </div>
 
@@ -575,7 +755,7 @@ export function App() {
                 rel="noreferrer"
               >
                 <ExternalLink size={16} />
-                Manage
+                관리
               </a>
               {config.codespace.canStop ? (
                 <button
@@ -585,16 +765,16 @@ export function App() {
                   disabled={stoppingCodespace}
                 >
                   {stoppingCodespace ? <Loader2 className="spin" size={16} /> : <Power size={16} />}
-                  Stop
+                  중지
                 </button>
               ) : (
-                <small className="muted">Stop and Resume from GitHub.</small>
+                <small className="muted">GitHub에서 중지하거나 다시 시작하세요.</small>
               )}
             </div>
           )}
 
           <div className="keyStatus">
-            <h2>AI Keys</h2>
+            <h2>AI 키</h2>
             {Object.entries(config.aiEnvStatus).map(([key, present]) => (
               <span key={key} className={present ? "key present" : "key missing"}>
                 {present ? <Check size={13} /> : <X size={13} />}
@@ -604,7 +784,7 @@ export function App() {
           </div>
         </aside>
 
-        <section className="terminalArea" aria-label="Terminal">
+        <section className="terminalArea" aria-label="터미널">
           {approvals.map((approval) => (
             <div className="approvalBanner" key={approval.id}>
               <ShieldAlert size={18} />
@@ -618,7 +798,7 @@ export function App() {
                 onClick={() => send({ type: "approval:approve", approvalId: approval.id })}
               >
                 <Check size={16} />
-                Approve
+                승인
               </button>
               <button
                 className="ghostButton compact"
@@ -626,15 +806,15 @@ export function App() {
                 onClick={() => send({ type: "approval:deny", approvalId: approval.id })}
               >
                 <X size={16} />
-                Deny
+                거부
               </button>
             </div>
           ))}
 
           <div className="terminalFrame">
             <div className="terminalMeta">
-              <span>{activeSession ? activeSession.cwd : "No active session"}</span>
-              <span>{activeSession?.status || "idle"}</span>
+              <span>{activeSession ? activeSession.cwd : "활성 세션 없음"}</span>
+              <span>{activeSession ? displaySessionStatus(activeSession.status) : "대기 중"}</span>
             </div>
             <TerminalPane
               ref={terminalRef}
@@ -644,7 +824,7 @@ export function App() {
             />
           </div>
 
-          <div className="terminalKeys" aria-label="Terminal shortcut keys">
+          <div className="terminalKeys" aria-label="터미널 단축키">
             {terminalKeys.map((key) => (
               <button
                 key={key.label}
@@ -658,6 +838,21 @@ export function App() {
             ))}
           </div>
 
+          <div className="quickCommands" aria-label="Codex 빠른 명령">
+            {quickPrompts.map((prompt) => (
+              <button
+                key={prompt.label}
+                className="quickCommandButton"
+                type="button"
+                onClick={() => sendQuickPrompt(prompt.value)}
+                disabled={!activeSessionId}
+              >
+                <TerminalIcon size={15} />
+                {prompt.label}
+              </button>
+            ))}
+          </div>
+
           <form
             className="mobileComposer"
             onSubmit={(event) => {
@@ -665,22 +860,45 @@ export function App() {
               sendMobileInput();
             }}
           >
-            <input
+            <textarea
               value={mobileInput}
               onChange={(event) => setMobileInput(event.target.value)}
-              aria-label="Message input"
+              aria-label="메시지 입력"
               placeholder="휴대폰 키보드 입력"
               disabled={!activeSessionId}
+              rows={3}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                  event.preventDefault();
+                  sendMobileInput();
+                }
+              }}
             />
             <button
               className="primaryButton square"
               type="submit"
               disabled={!activeSessionId}
-              aria-label="Send input"
+              aria-label="입력 보내기"
             >
               <Send size={18} />
             </button>
           </form>
+
+          {inputHistory.length > 0 && (
+            <div className="recentPrompts" aria-label="최근 입력">
+              {inputHistory.slice(0, 4).map((item) => (
+                <button
+                  className="recentPrompt"
+                  type="button"
+                  key={item}
+                  onClick={() => setMobileInput(item)}
+                  disabled={!activeSessionId}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
 
           {systemMessage && <p className="infoText">{systemMessage}</p>}
           {lastError && <p className="errorText">{lastError}</p>}
@@ -705,4 +923,121 @@ function splitArgs(input: string): string[] {
   }
   const matches = trimmed.match(/"([^"]*)"|'([^']*)'|[^\s]+/g) ?? [];
   return matches.map((item) => item.replace(/^["']|["']$/g, ""));
+}
+
+function readStringList(key: string): string[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) || "[]") as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter((item): item is string => typeof item === "string").slice(0, maxInputHistory);
+  } catch {
+    return [];
+  }
+}
+
+function readLaunchPresets(): LaunchPreset[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(launchPresetsKey) || "[]") as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .filter((item): item is LaunchPreset => {
+        if (!item || typeof item !== "object") {
+          return false;
+        }
+        const preset = item as Partial<LaunchPreset>;
+        return (
+          typeof preset.id === "string" &&
+          typeof preset.name === "string" &&
+          typeof preset.cwd === "string" &&
+          typeof preset.args === "string" &&
+          typeof preset.envProfile === "string"
+        );
+      })
+      .slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
+function newPresetId(): string {
+  return window.crypto.randomUUID?.() ?? `preset-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function notifyOnSessionStatusChange(
+  session: SessionSummary,
+  statuses: Map<string, SessionSummary["status"]>
+): void {
+  const previous = statuses.get(session.id);
+  statuses.set(session.id, session.status);
+  if (!previous || previous === session.status) {
+    return;
+  }
+  if (session.status === "exited" || session.status === "failed" || session.status === "terminated") {
+    showBrowserNotification("Codex 세션 상태 변경", `${session.command} ${displaySessionStatus(session.status)}`);
+  }
+}
+
+function displayConnectionState(state: ConnectionState): string {
+  switch (state) {
+    case "connecting":
+      return "연결 중";
+    case "open":
+      return "연결됨";
+    case "closed":
+      return "끊김";
+  }
+}
+
+function displaySessionStatus(status: SessionSummary["status"]): string {
+  switch (status) {
+    case "starting":
+      return "시작 중";
+    case "running":
+      return "실행 중";
+    case "exited":
+      return "종료됨";
+    case "terminated":
+      return "중지됨";
+    case "failed":
+      return "실패";
+  }
+}
+
+function displayAuthMode(authMode: UserInfo["authMode"]): string {
+  switch (authMode) {
+    case "github":
+      return "GitHub 로그인";
+    case "token":
+      return "토큰 로그인";
+    case "dev":
+      return "개발 모드";
+  }
+}
+
+function displayEnvProfileName(profile: string): string {
+  return profile === "default" ? "기본값" : profile;
+}
+
+function showBrowserNotification(title: string, body: string): void {
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    return;
+  }
+
+  const options: NotificationOptions = {
+    body,
+    icon: "/icon-192.png",
+    tag: "codexinphone"
+  };
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.ready
+      .then((registration) => registration.showNotification(title, options))
+      .catch(() => new Notification(title, options));
+    return;
+  }
+  new Notification(title, options);
 }

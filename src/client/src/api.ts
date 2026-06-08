@@ -34,6 +34,11 @@ export async function getMe(): Promise<UserInfo | undefined> {
   return payload.user;
 }
 
+export async function getEnvProfiles(): Promise<string[]> {
+  const payload = await fetchJson<{ profiles: string[] }>("/api/env-profiles");
+  return payload.profiles;
+}
+
 export async function loginWithToken(token: string): Promise<UserInfo> {
   const payload = await fetchJson<{ user: UserInfo }>("/auth/token", {
     method: "POST",
