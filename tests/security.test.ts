@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SessionStore } from "../src/server/auth/session-store.js";
+import { resolveAgentCommand } from "../src/server/config.js";
 import { isPathInsideRoots } from "../src/server/path-policy.js";
 import { isAllowedOrigin, isLauncherOrigin } from "../src/server/security/http.js";
 import { maskSecrets } from "../src/server/security/masking.js";
@@ -19,6 +20,42 @@ describe("maskSecrets", () => {
 
   it("redacts exact runtime secret values", () => {
     expect(maskSecrets("secret is abc12345xyz", ["abc12345xyz"])).toBe("secret is [redacted]");
+  });
+
+  it("redacts xAI Grok API keys and named assignments", () => {
+    const text = "XAI_API_KEY=xai-abcdefghijklmnop1234 and bare xai-0123456789abcdef99";
+    const masked = maskSecrets(text);
+
+    expect(masked).toContain("XAI_API_KEY=[redacted]");
+    expect(masked).toContain("xai-[redacted]");
+    expect(masked).not.toContain("abcdefghijklmnop1234");
+    expect(masked).not.toContain("0123456789abcdef99");
+  });
+});
+
+describe("resolveAgentCommand", () => {
+  it("resolves Grok Build CLI when AGENT_CLI=grok", () => {
+    const resolved = resolveAgentCommand({
+      AGENT_CLI: "grok",
+      GROK_ARGS: "--model grok-4.7"
+    });
+    expect(resolved).toEqual({
+      cli: "grok",
+      command: "grok",
+      args: ["--model", "grok-4.7"]
+    });
+  });
+
+  it("keeps Codex CLI default for backward compatibility", () => {
+    const resolved = resolveAgentCommand({
+      CODEX_COMMAND: "codex",
+      CODEX_ARGS: "--full-auto"
+    });
+    expect(resolved).toEqual({
+      cli: "codex",
+      command: "codex",
+      args: ["--full-auto"]
+    });
   });
 });
 

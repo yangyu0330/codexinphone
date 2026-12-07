@@ -1,6 +1,15 @@
-# Codex in Phone
+# Codex in Phone (Grok Build & Codex Mobile PWA Controller)
 
-Windows 노트북에서 Codex CLI를 실행하고, 휴대폰 브라우저/PWA로 답변을 읽고 명령을 입력하는 모바일 컨트롤 앱입니다.
+> **English Overview**
+>
+> A secure, mobile-first PWA control plane for running terminal AI coding agents — including **SpaceXAI Grok Build (`grok`)** and **Codex CLI (`codex`)** — on your local machine or Codespace and controlling live PTY sessions from your phone over WebSockets.
+>
+> - **Security-first:** GitHub OAuth / pairing token auth, signed session cookies, dangerous-command approval gates (`rm -rf`, `Remove-Item -Recurse`), automatic secret redaction (`XAI_API_KEY` / `xai-...`, `OPENAI_API_KEY`, `ghp_...`), CSP, and workspace root isolation.
+> - **Grok Build (`grok`) Quick Start:** Set `AGENT_CLI=grok` (and optional `XAI_API_KEY`, `GROK_MODEL=grok-4.7`, `GROK_ARGS`) in `.env`, then run `npm ci && npm run build && npm run start`.
+
+---
+
+Windows 노트북에서 Codex CLI 및 Grok Build (`grok`) CLI를 실행하고, 휴대폰 브라우저/PWA로 답변을 읽고 명령을 입력하는 모바일 컨트롤 앱입니다.
 
 이 프로젝트는 공식 Codex 앱을 복제하지 않습니다. 노트북에 있는 Codex CLI와 파일 시스템은 그대로 두고, 인증된 휴대폰 화면에서 그 세션을 안전하게 조작합니다.
 

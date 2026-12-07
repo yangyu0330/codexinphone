@@ -1,4 +1,5 @@
 const secretValueKeys = [
+  "XAI_API_KEY",
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "GOOGLE_API_KEY",
@@ -13,9 +14,10 @@ const secretValueKeys = [
 ];
 
 const namedSecretPattern =
-  /\b(OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|GOOGLE_GENERATIVE_AI_API_KEY|MISTRAL_API_KEY|GROQ_API_KEY|OPENROUTER_API_KEY|PERPLEXITY_API_KEY|GITHUB_TOKEN|GITHUB_CLIENT_SECRET|PAIRING_TOKEN|SESSION_SECRET)\s*=\s*([^\s"'`]+)/gi;
+  /\b(XAI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|GOOGLE_GENERATIVE_AI_API_KEY|MISTRAL_API_KEY|GROQ_API_KEY|OPENROUTER_API_KEY|PERPLEXITY_API_KEY|GITHUB_TOKEN|GITHUB_CLIENT_SECRET|PAIRING_TOKEN|SESSION_SECRET)\s*=\s*([^\s"'`]+)/gi;
 
 const tokenPatterns: Array<[RegExp, string]> = [
+  [/\bxai-[A-Za-z0-9_-]{16,}\b/g, "xai-[redacted]"],
   [/\bsk-[A-Za-z0-9_-]{16,}\b/g, "sk-[redacted]"],
   [/\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g, "gh_[redacted]"],
   [/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "github_pat_[redacted]"],

@@ -145,6 +145,8 @@ if (!isPathInsideRoots(defaultCwd, normalizedRoots)) {
 }
 
 export const aiEnvKeys = [
+  "XAI_API_KEY",
+  "GROK_MODEL",
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "GOOGLE_API_KEY",
@@ -155,6 +157,32 @@ export const aiEnvKeys = [
   "PERPLEXITY_API_KEY",
   "CODEX_MODEL"
 ] as const;
+
+export function resolveAgentCommand(env: NodeJS.ProcessEnv = process.env): {
+  cli: "grok" | "codex";
+  command: string;
+  args: string[];
+} {
+  const requested = (env.AGENT_CLI || "").trim().toLowerCase();
+  const hasGrokOverride = Boolean(env.GROK_COMMAND?.trim()) && !env.CODEX_COMMAND?.trim();
+  const useGrok = requested === "grok" || requested === "grok-build" || (!requested && hasGrokOverride);
+
+  if (useGrok) {
+    return {
+      cli: "grok",
+      command: env.GROK_COMMAND?.trim() || "grok",
+      args: parseArgs(env.GROK_ARGS)
+    };
+  }
+
+  return {
+    cli: "codex",
+    command: env.CODEX_COMMAND?.trim() || "codex",
+    args: parseArgs(env.CODEX_ARGS)
+  };
+}
+
+const resolvedAgent = resolveAgentCommand(process.env);
 
 export const config = {
   nodeEnv,
@@ -179,8 +207,9 @@ export const config = {
   },
   pairingToken: process.env.PAIRING_TOKEN?.trim() || "",
   codex: {
-    command: process.env.CODEX_COMMAND?.trim() || "codex",
-    args: parseArgs(process.env.CODEX_ARGS),
+    cli: resolvedAgent.cli,
+    command: resolvedAgent.command,
+    args: resolvedAgent.args,
     workspaceRoots: normalizedRoots,
     defaultCwd
   },
